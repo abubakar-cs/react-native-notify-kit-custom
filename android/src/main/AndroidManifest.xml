@@ -1,51 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  package="app.notifee.core">
-
-  <uses-permission android:name="android.permission.WAKE_LOCK" />
-  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-  <uses-permission android:name="android.permission.VIBRATE" />
-  <uses-permission android:name="android.permission.INTERNET" />
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  package="io.invertase.notifee">
 
   <application>
-    <!-- Receiver Service -->
-    <service
-      android:name=".ReceiverService"
-      android:exported="false" />
-
-    <!-- Foreground Service -->
-    <service
-      android:name=".ForegroundService"
-      android:exported="false" />
-
-      <receiver android:name=".RebootBroadcastReceiver">
-        <intent-filter>
-            <action android:name="android.intent.action.BOOT_COMPLETED" />
-            <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-            <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
-        </intent-filter>
-    </receiver>
-
-
-    <receiver android:name=".NotificationAlarmReceiver">
-      <intent-filter>
-        <action android:name="android.intent.action.BOOT_COMPLETED" />
-        <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-        <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
-      </intent-filter>
-    </receiver>
-
-    <!-- Broadcast Receiver -->
-    <receiver
-      android:name=".BlockStateBroadcastReceiver"
-      android:exported="false">
-      <intent-filter>
-        <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
-        <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
-        <action android:name="android.app.action.NOTIFICATION_CHANNEL_GROUP_BLOCK_STATE_CHANGED" />
-      </intent-filter>
-    </receiver>
+    <provider
+      android:name=".NotifeeInitProvider"
+      android:authorities="${applicationId}.notifee-init-provider"
+      android:exported="false"
+      android:initOrder="-100" />
   </application>
 </manifest>

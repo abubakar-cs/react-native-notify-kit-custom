@@ -1,7 +1,3 @@
 version.ts
-node_modules
-scripts/
-coverage
-docs
 dist
-android
+node_modules

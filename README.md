@@ -1,93 +1,130 @@
-<!-- markdownlint-disable MD033 -->
 <p align="center">
-  <a href="https://invertase.io">
-    <img width="140px" src="https://static.invertase.io/assets/invertase-logo.png"><br/>
+  <a href="https://notifee.app">
+    <img width="160px" src="https://notifee.app/logo-icon.png"><br/>
   </a>
-  <h3 align="center">Notifee Notifications Product</h3>
+  <h2 align="center">Notifee - React Native</h2>
 </p>
 
-<hr/>
+---
 
-<!-- markdownlint-disable MD041 -->
+A feature rich Android & iOS notifications library for React Native.
 
-## Getting Started
+[> Learn More](https://notifee.app/)
 
-### Prerequisites
-
-Ensure you have the following software installed:
-- Xcode 12.4
-- Java 11
-
-### Step 1: Clone the repository
-
-Ensure you call `git clone` with the `recursive` flag to ensure submodules (packages/react-native) are included:
+## Installation
 
 ```bash
-git clone https://github.com/invertase/notifee.git --recursive
-cd notifee/
+yarn add @notifee/react-native
 ```
 
-### Step 2: Install test project dependencies
+## Documentation
+
+- [Overview](https://notifee.app/react-native/docs/overview)
+- [Licensing](https://notifee.app/react-native/docs/license-keys)
+- [Reference](https://notifee.app/react-native/reference)
+
+### Android
+
+The APIs for Android allow for creating rich, styled and highly interactive notifications. Below you'll find guides that cover the supported Android features.
+
+| Topic                                                                                    |                                                                                                                                   |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| [Appearance](https://notifee.app/react-native/docs/android/appearance)                   | Change the appearance of a notification; icons, colors, visibility etc.                                                           |
+| [Behaviour](https://notifee.app/react-native/docs/android/behaviour)                     | Customize how a notification behaves when it is delivered to a device; sound, vibration, lights etc.                              |
+| [Channels & Groups](https://notifee.app/react-native/docs/android/channels)              | Organize your notifications into channels & groups to allow users to control how notifications are handled on their device        |
+| [Foreground Service](https://notifee.app/react-native/docs/android/foreground-service)   | Long running background tasks can take advantage of a Android Foreground Services to display an on-going, prominent notification. |
+| [Grouping & Sorting](https://notifee.app/react-native/docs/android/grouping-and-sorting) | Group and sort related notifications in a single notification pane.                                                               |
+| [Interaction](https://notifee.app/react-native/docs/android/interaction)                 | Allow users to interact with your application directly from the notification with actions.                                        |
+| [Progress Indicators](https://notifee.app/react-native/docs/android/progress-indicators) | Show users a progress indicator of an on-going background task, and learn how to keep it updated.                                 |
+| [Styles](https://notifee.app/react-native/docs/android/styles)                           | Style notifications to show richer content, such as expandable images/text, or message conversations.                             |
+| [Timers](https://notifee.app/react-native/docs/android/timers)                           | Display counting timers on your notification, useful for on-going tasks such as a phone call, or event time remaining.            |
+
+### iOS
+
+Below you'll find guides that cover the supported iOS features.
+
+| Topic                                                             |                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [Appearance](https://notifee.app/react-native/docs/ios/appearance)           | Change now the notification is displayed to your users.       |
+| [Behaviour](https://notifee.app/react-native/docs/ios/behaviour)            | Control how notifications behave when they are displayed to a device; sound, crtitial alerts etc.  |
+| [Categories](https://notifee.app/react-native/docs/ios/categories) | Create & assign categories to notifications.          |
+| [Interaction](https://notifee.app/react-native/docs/ios/interaction)                 | Handle user interaction with your notifications. |                                                    |
+| [Permissions](https://notifee.app/react-native/docs/ios/permissions)                 | Request permission from your application users to display notifications. |                                                    |
+
+### Jest Testing
+
+To run jest tests after integrating this module, you will need to mock out the native parts of Notifee or you will get an error that looks like:
 
 ```bash
-yarn
+ ● Test suite failed to run
+
+    Notifee native module not found.
+
+      59 |     this._nativeModule = NativeModules[this._moduleConfig.nativeModuleName];
+      60 |     if (this._nativeModule == null) {
+    > 61 |       throw new Error('Notifee native module not found.');
+         |             ^
+      62 |     }
+      63 |
+      64 |     return this._nativeModule;
 ```
 
-### Step 3: Start React Native packager
+Add this to a setup file in your project e.g. `jest.setup.js`:
+
+If you don't already have a Jest setup file configured, please add the following to your Jest configuration file and create the new jest.setup.js file in project root:
+
+```js
+setupFiles: ['<rootDir>/jest.setup.js'],
+```
+
+You can then add the following line to that setup file to mock `notifee`:
+
+```js
+jest.mock('@notifee/react-native', () => require('@notifee/react-native/jest-mock'))
+```
+
+You will also need to add `@notifee` to `transformIgnorePatterns` in your config file (`jest.config.js`):
 
 ```bash
-yarn tests_rn:packager
+transformIgnorePatterns: [
+    'node_modules/(?!(jest-)?react-native|@react-native|@notifee)'
+]
 ```
 
-### Step 4
+### Detox Testing
 
-Ensure you have TypeScript compiler running to listen to `react-native` submodule changes:
+To utilise Detox's functionality to mock a local notification and trigger notifee's event handlers, you will need a payload with a key `__notifee_notification`:
 
-```bash
-yarn build:rn:watch
+```js
+{
+  title: 'test',
+  body: 'Body',
+  payload: {
+    __notifee_notification: {
+      ios: {
+        foregroundPresentationOptions: {
+          alert: true,
+        },
+      },
+      data: {}
+    },
+  },
+}
 ```
 
-## Testing Code
+The important part is to make sure you have a `__notifee_notification` object under `payload` with the default properties.
 
-### Unit Testing
+## License
 
-The following package scripts are exported to help you run tests;
+- See [LICENSE](/LICENSE)
 
-- `yarn tests_rn:test` - run Jest tests once and exit.
-- `yarn tests_rn:jest-watch` - run Jest tests in interactive mode and watch for changes.
-- `yarn tests_rn:jest-coverage` - run Jest tests with coverage. Coverage is output to `./coverage`.
+---
 
-### End-to-end Testing
+<p>
+  <img align="left" width="50px" src="https://static.invertase.io/assets/invertase-logo-small.png">
+  <p align="left">
+    Built and maintained with 💛 by <a href="https://invertase.io">Invertase</a>.
+  </p>
+</p>
 
-Tests can be found in the `tests_react_native/specs` directory.
-
-FIXME: Currently to get native code working correctly you need to do this:
-`cd tests_react_native/node_modules/@notifee && \rm -fr react-native && ln -s ../../../packages/react-native .`
-...that allows xcodebuild and android to link in the raw / maybe-unpublished code from local files instead of NPM package
-
-To run tests, use these commands:
-
-- `Android`: run `yarn tests_rn:android:test`
-- `iOS`: run `yarn tests_rn:ios:test`
-
-### Linting & type checking files
-
-Runs ESLint and respective type checks on project files
-
-```bash
-yarn validate:all:js
-yarn validate:all:ts
-```
-
-## Publishing
-
-### Release Checklist
-
-1. Bump version: `npm version {minor/patch}`
-1. Publish to npm: `npm publish`
-1. Generate TypeDoc reference docs: `yarn gen/reference`
-1. Push changes to master branch on [notifee/react-native-notifee](https://github.com/notifee/react-native-notifee)
-1. Add release notes to [docs](https://github.com/notifee/documentation)
-1. Deploy website ([notifee.app](https://github.com/invertase/notifee-web))
-1. Create a new release on [GitHub](https://github.com/notifee/react-native-notifee/releases) and tag as latest release.
-1. Add to [Release Status](https://github.com/notifee/react-native-notifee/issues/1) and update any other relevant issues.
+---
