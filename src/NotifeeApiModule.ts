@@ -522,11 +522,6 @@ export default class NotifeeApiModule extends NotifeeNativeModule implements Mod
       throw new Error("notifee.onForegroundEvent(*) 'observer' expected a function.");
     }
 
-    if (isAndroid || isIOS) {
-      // Foreground listeners require the shared native event relay before registration returns.
-      this.native;
-    }
-
     const subscriber = this.emitter.addListener(
       kReactNativeNotifeeNotificationEvent,
 
@@ -944,5 +939,57 @@ export default class NotifeeApiModule extends NotifeeNativeModule implements Mod
     }
     fcmConfig = cloneFcmConfig(config);
     return Promise.resolve();
+  };
+
+  public updatePlaybackState = (playbackState: Object): Promise<void> => {
+    if (!isAndroid) {
+      return Promise.resolve();
+    }
+  
+    if (playbackState == null || typeof playbackState !== 'object') {
+      throw new Error(
+        "notifee.updatePlaybackState(*) 'playbackState' expected an object.",
+      );
+    }
+  
+    return this.native.updatePlaybackState(playbackState);
+  };
+
+  public clearPlaybackState = (): Promise<void> => {
+    if (!isAndroid) {
+      return Promise.resolve();
+    }
+  
+    return this.native.clearPlaybackState();
+  };
+  
+  public setPipEnabled = (enabled: boolean): Promise<void> => {
+    if (!isAndroid) {
+      return Promise.resolve();
+    }
+  
+    if (typeof enabled !== 'boolean') {
+      throw new Error(
+        "notifee.setPipEnabled(*) 'enabled' expected a boolean.",
+      );
+    }
+  
+    return this.native.setPipEnabled(enabled);
+  };
+  
+  public setBackgroundNotificationDelay = (
+    delay: number,
+  ): Promise<void> => {
+    if (!isAndroid) {
+      return Promise.resolve();
+    }
+  
+    if (!isNumber(delay) || delay < 0) {
+      throw new Error(
+        "notifee.setBackgroundNotificationDelay(*) 'delay' expected a positive number.",
+      );
+    }
+  
+    return this.native.setBackgroundNotificationDelay(delay);
   };
 }

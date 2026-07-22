@@ -707,6 +707,14 @@ export interface Module {
    * synchronously.
    */
   setFcmConfig(config: FcmConfig): Promise<void>;
+
+  updatePlaybackState(playbackState: Object): Promise<void>;
+
+  clearPlaybackState(): Promise<void>;
+
+  setPipEnabled(enabled: boolean): Promise<void>;
+
+  setBackgroundNotificationDelay(delay: number): Promise<void>;
 }
 
 /**

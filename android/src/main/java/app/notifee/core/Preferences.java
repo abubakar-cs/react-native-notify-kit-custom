@@ -19,6 +19,11 @@ package app.notifee.core;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.os.Parcel;
+import android.util.Base64;
+
+import androidx.annotation.Nullable;
 
 class Preferences {
   private static final String PREFERENCES_FILE = "app.notifee.core";
@@ -64,6 +69,53 @@ class Preferences {
 
   int getIntValue(String key, int defaultValue) {
     return getPreferences().getInt(key, defaultValue);
+  }
+
+  public static void setBundle(
+    SharedPreferences.Editor editor,
+    String key,
+    Bundle bundle) {
+
+    if (bundle == null) {
+      editor.remove(key);
+      return;
+    }
+
+    Parcel parcel = Parcel.obtain();
+    try {
+      parcel.writeBundle(bundle);
+      byte[] bytes = parcel.marshall();
+      String encoded = Base64.encodeToString(bytes, Base64.DEFAULT);
+      editor.putString(key, encoded);
+    } finally {
+      parcel.recycle();
+    }
+  }
+
+  @Nullable
+  public static Bundle getBundle(
+    SharedPreferences prefs,
+    String key) {
+
+    String encoded = prefs.getString(key, null);
+
+    if (encoded == null) {
+      return null;
+    }
+
+    byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+
+    Parcel parcel = Parcel.obtain();
+
+    try {
+      parcel.unmarshall(bytes, 0, bytes.length);
+      parcel.setDataPosition(0);
+
+      return parcel.readBundle(
+        Preferences.class.getClassLoader());
+    } finally {
+      parcel.recycle();
+    }
   }
 
   void setStringValue(String key, String value) {

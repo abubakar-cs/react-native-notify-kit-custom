@@ -50,6 +50,10 @@ export interface Spec extends TurboModule {
   openPowerManagerSettings(): Promise<void>;
   stopForegroundService(): Promise<void>;
   prewarmForegroundService(): Promise<void>;
+  updatePlaybackState(playbackState: Object): Promise<void>;
+  clearPlaybackState(): Promise<void>;
+  setPipEnabled(enabled: boolean): Promise<void>;
+  setBackgroundNotificationDelay(delay: number): Promise<void>;
   hideNotificationDrawer(): void;
   addListener(eventName: string): void;
   removeListeners(count: number): void;

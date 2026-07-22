@@ -425,4 +425,31 @@ class NotifeeApiModule(reactContext: ReactApplicationContext) :
     override fun setNotificationConfig(config: ReadableMap, promise: Promise) {
         promise.resolve(null)
     }
+
+    override fun updatePlaybackState(playbackState: ReadableMap, promise: Promise) {
+        Notifee.getInstance()
+            .updatePlaybackState(Arguments.toBundle(playbackState))
+
+        promise.resolve(null)
+    }
+
+    override fun setPipEnabled(enabled: Boolean, promise: Promise) {
+        Notifee.getInstance().setPipEnabled(enabled)
+
+        promise.resolve(null)
+    }
+
+    override fun clearPlaybackState(promise: Promise) {
+        Notifee.getInstance().clearPlaybackState()
+
+        promise.resolve(null)
+    }
+
+    override fun setBackgroundNotificationDelay(delay: Double, promise: Promise) {
+        Notifee.getInstance()
+            .setBackgroundNotificationDelay(delay.toLong())
+
+        promise.resolve(null)
+    }
+    
 }

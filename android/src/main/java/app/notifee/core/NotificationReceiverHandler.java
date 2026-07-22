@@ -93,8 +93,16 @@ public class NotificationReceiverHandler {
     }
 
     if (notificationModel.getAndroid().getAutoCancel()) {
-      NotificationManagerCompat.from(context)
-          .cancel(intent.getIntExtra(NOTIFICATION_ID_INTENT_KEY, 0));
+      NotificationManagerCompat notificationManagerCompat =
+        NotificationManagerCompat.from(context);
+      String tag = notificationModel.getAndroid().getTag();
+      int notificationId = notificationModel.getId().hashCode();
+
+      if (tag != null) {
+        notificationManagerCompat.cancel(tag, notificationId);
+      } else {
+        notificationManagerCompat.cancel(notificationId);
+      }
     }
 
     InitialNotificationEvent initialNotificationEvent =

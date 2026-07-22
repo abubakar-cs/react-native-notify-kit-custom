@@ -30,6 +30,11 @@
       android:name="app.notifee.core.ForegroundService"
       android:exported="false" />
 
+    <service
+      android:name="app.notifee.core.NotificationTaskRemovedService"
+      android:exported="false"
+      android:stopWithTask="false" />
+
     <receiver
         android:name="app.notifee.core.RebootBroadcastReceiver"
         android:exported="false">

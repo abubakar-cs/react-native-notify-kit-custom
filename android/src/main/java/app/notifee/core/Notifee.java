@@ -93,6 +93,9 @@ public class Notifee {
         EventSubscriber.register(eventListener);
       }
 
+      NotificationLifecycle.register();
+      NotificationLifecycleManager.getInstance().initialize();
+
       mIsnitialized = true;
     }
   }
@@ -566,5 +569,25 @@ public class Notifee {
   public void stopForegroundService(MethodCallResult<Void> result) {
     ForegroundService.stop();
     result.onComplete(null, null);
+  }
+
+  @KeepForSdk
+  public void updatePlaybackState(Bundle bundle) {
+    NotificationStateManager.getInstance().updatePlaybackState(bundle);
+  }
+
+  @KeepForSdk
+  public void clearPlaybackState() {
+    NotificationStateManager.getInstance().clear();
+  }
+
+  @KeepForSdk
+  public void setPipEnabled(boolean enabled) {
+    NotificationLifecycleManager.getInstance().setPipEnabled(enabled);
+  }
+
+  @KeepForSdk
+  public void setBackgroundNotificationDelay(long delay) {
+    NotificationLifecycleManager.getInstance().setBackgroundNotificationDelay(delay);
   }
 }
