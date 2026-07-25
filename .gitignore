@@ -552,7 +552,6 @@ src/version.ts
 dist
 package-lock.json
 yarn.lock
-ios/NotifeeCore
 
 # Generated directory when running refresh-example.sh
 TEMP
