@@ -50,12 +50,12 @@ public final class NotificationLifecycleManager
      * Must be called once during library initialization.
      */
     public synchronized void initialize() {
-
-            if (initialized) {
+        if (initialized) {
             return;
         }
 
         NotificationLifecycle.addLifecycleListener(this);
+        startTaskRemovedService();
 
         ContinueWatchingState saved = NotificationStateStore.load();
 
@@ -110,8 +110,6 @@ public final class NotificationLifecycleManager
 
         appInForeground = true;
 
-        stopTaskRemovedService();
-
         evaluate();
     }
 
@@ -121,9 +119,7 @@ public final class NotificationLifecycleManager
         Logger.d(TAG, "App moved to background");
 
         appInForeground = false;
-
-        startTaskRemovedService();
-
+        
         evaluate();
     }
 
@@ -170,23 +166,28 @@ public final class NotificationLifecycleManager
      */
     private synchronized void startTaskRemovedService() {
 
-        if (taskRemovedServiceStarted) {
-            return;
-        }
+      if (taskRemovedServiceStarted) {
+        return;
+      }
 
-        Context context = ContextHolder.getApplicationContext();
+      Context context = ContextHolder.getApplicationContext();
 
-        if (context == null) {
-            return;
-        }
+      if (context == null) {
+        return;
+      }
 
-        Intent intent = new Intent(context, NotificationTaskRemovedService.class);
+      Intent intent = new Intent(context, NotificationTaskRemovedService.class);
 
+      try {
         context.startService(intent);
 
         taskRemovedServiceStarted = true;
 
         Logger.d(TAG, "TaskRemovedService started");
+
+      } catch (RuntimeException e) {
+        Logger.e(TAG, "Unable to start TaskRemovedService", e);
+      }
     }
 
     /**
