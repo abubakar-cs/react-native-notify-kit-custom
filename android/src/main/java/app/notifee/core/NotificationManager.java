@@ -35,6 +35,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Trace;
 import android.service.notification.StatusBarNotification;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
@@ -144,11 +145,26 @@ class NotificationManager {
     );
   }
 
-  private static PendingIntent createContinueWatchingActionPendingIntent(
-    NotificationModel notificationModel
+  /**
+   * Campaign push using the poster-beside-text layout: data.layout == "horizontal".
+   * Uses the same RemoteViews as Continue Watching, but with an optional CTA (data.ctaLabel)
+   * and an optional status line (data.statusText).
+   */
+  private static boolean isHorizontalCampaign(NotificationModel model) {
+    Bundle data = model.getData();
+    return data != null && "horizontal".equals(data.getString("layout"));
+  }
+
+  private static boolean isEmpty(String value) {
+    return value == null || value.trim().isEmpty();
+  }
+
+  private static PendingIntent createPosterLayoutActionPendingIntent(
+    NotificationModel notificationModel,
+    String actionId
   ) {
     Bundle pressAction = new Bundle();
-    pressAction.putString("id", "continue_watching");
+    pressAction.putString("id", actionId);
     pressAction.putString("launchActivity", "default");
 
     int targetSdkVersion =
@@ -216,6 +232,27 @@ class NotificationManager {
   private static void applyContinueWatchingRemoteView(
     NotificationCompat.Builder builder,
     NotificationModel model
+  ) {
+    applyPosterRemoteView(builder, model, false);
+  }
+
+  private static void applyHorizontalCampaignRemoteView(
+    NotificationCompat.Builder builder,
+    NotificationModel model
+  ) {
+    applyPosterRemoteView(builder, model, true);
+  }
+
+  /**
+   * Poster-beside-text RemoteViews shared by Continue Watching and horizontal campaign pushes.
+   * Continue Watching keeps its defaults ("Currently Streaming", "Continue Watching" button).
+   * Campaign mode: status line only if data.statusText is set; button(s) only if data.ctaLabel
+   * is set.
+   */
+  private static void applyPosterRemoteView(
+    NotificationCompat.Builder builder,
+    NotificationModel model,
+    boolean campaign
   ) {
 
     Context context = getApplicationContext();
@@ -288,35 +325,44 @@ class NotificationManager {
       episode
     );
 
-    expanded.setTextViewText(
-      R.id.status,
-      "Currently Streaming"
-    );
-
-    String continueLabel = data.getString("continueLabel");
-    if (continueLabel == null && model.getSubTitle() != null) {
-      continueLabel = model.getSubTitle();
+    String statusText = campaign ? data.getString("statusText") : "Currently Streaming";
+    if (isEmpty(statusText)) {
+      expanded.setViewVisibility(R.id.status, View.GONE);
+    } else {
+      expanded.setViewVisibility(R.id.status, View.VISIBLE);
+      expanded.setTextViewText(R.id.status, statusText);
     }
-    if (continueLabel == null) {
-      continueLabel = "Continue Watching";
+
+    String continueLabel;
+    if (campaign) {
+      continueLabel = data.getString("ctaLabel");
+    } else {
+      continueLabel = data.getString("continueLabel");
+      if (continueLabel == null && model.getSubTitle() != null) {
+        continueLabel = model.getSubTitle();
+      }
+      if (continueLabel == null) {
+        continueLabel = "Continue Watching";
+      }
     }
-    expanded.setTextViewText(
-      R.id.continue_button_text,
-      continueLabel);
 
-    collapsed.setOnClickPendingIntent(
-      R.id.play_button,
-      createContinueWatchingActionPendingIntent(model));
-    collapsed.setOnClickPendingIntent(
-      R.id.poster,
-      createContinueWatchingActionPendingIntent(model));
+    String actionId = campaign ? "cta" : "continue_watching";
+    PendingIntent actionIntent = createPosterLayoutActionPendingIntent(model, actionId);
 
-    expanded.setOnClickPendingIntent(
-      R.id.continue_button,
-      createContinueWatchingActionPendingIntent(model));
-    expanded.setOnClickPendingIntent(
-      R.id.poster,
-      createContinueWatchingActionPendingIntent(model));
+    if (campaign && isEmpty(continueLabel)) {
+      // No CTA: hide both buttons; tapping the notification still opens it (content intent).
+      collapsed.setViewVisibility(R.id.play_button, View.GONE);
+      expanded.setViewVisibility(R.id.continue_button, View.GONE);
+    } else {
+      collapsed.setViewVisibility(R.id.play_button, View.VISIBLE);
+      expanded.setViewVisibility(R.id.continue_button, View.VISIBLE);
+      expanded.setTextViewText(R.id.continue_button_text, continueLabel);
+      collapsed.setOnClickPendingIntent(R.id.play_button, actionIntent);
+      expanded.setOnClickPendingIntent(R.id.continue_button, actionIntent);
+    }
+
+    collapsed.setOnClickPendingIntent(R.id.poster, actionIntent);
+    expanded.setOnClickPendingIntent(R.id.poster, actionIntent);
 
     builder.setCustomContentView(collapsed);
     builder.setCustomBigContentView(expanded);
@@ -760,11 +806,11 @@ class NotificationManager {
           () -> {
             NotificationCompat.Builder builder = taskResult;
 
-            if (!isContinueWatching(notificationModel)) {
-              return builder;
+            if (isContinueWatching(notificationModel)) {
+              applyContinueWatchingRemoteView(builder, notificationModel);
+            } else if (isHorizontalCampaign(notificationModel)) {
+              applyHorizontalCampaignRemoteView(builder, notificationModel);
             }
-
-            applyContinueWatchingRemoteView(builder, notificationModel);
             return builder;
           });
 
