@@ -146,13 +146,21 @@ class NotificationManager {
   }
 
   /**
-   * Campaign push using the poster-beside-text layout: data.layout == "horizontal".
-   * Uses the same RemoteViews as Continue Watching, but with an optional CTA (data.ctaLabel)
-   * and an optional status line (data.statusText).
+   * Campaign push using the poster-beside-text layout: data.source == "chaishots" and
+   * data.layout == "horizontal". Uses the same RemoteViews as Continue Watching, but with an
+   * optional CTA (data.ctaLabel) and an optional status line (data.statusText).
+   *
+   * Never applies to Continue Watching: that layout is still chosen only by its channel
+   * (continue_watching_channel) and is checked first, so local notifications are unaffected.
    */
   private static boolean isHorizontalCampaign(NotificationModel model) {
+    if (isContinueWatching(model)) {
+      return false;
+    }
     Bundle data = model.getData();
-    return data != null && "horizontal".equals(data.getString("layout"));
+    return data != null
+      && "chaishots".equals(data.getString("source"))
+      && "horizontal".equals(data.getString("layout"));
   }
 
   private static boolean isEmpty(String value) {
