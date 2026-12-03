@@ -28,8 +28,10 @@
       android:id="@+id/status"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
       android:text="Currently Streaming"
-      android:textColor="#9E9E9E"
+      android:textAppearance="@style/TextAppearance.Compat.Notification.Info"
       android:textSize="12sp" />
 
     <TextView
@@ -39,7 +41,7 @@
       android:layout_marginTop="4dp"
       android:ellipsize="end"
       android:maxLines="2"
-      android:textColor="#FFFFFF"
+      android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
       android:textSize="15sp"
       android:textStyle="bold" />
 
@@ -49,8 +51,8 @@
       android:layout_height="wrap_content"
       android:layout_marginTop="4dp"
       android:ellipsize="end"
-      android:maxLines="1"
-      android:textColor="#BDBDBD"
+      android:maxLines="2"
+      android:textAppearance="@style/TextAppearance.Compat.Notification"
       android:textSize="13sp" />
 
     <LinearLayout

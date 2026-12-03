@@ -30,11 +30,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Trace;
 import android.service.notification.StatusBarNotification;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
@@ -144,11 +151,76 @@ class NotificationManager {
     );
   }
 
-  private static PendingIntent createContinueWatchingActionPendingIntent(
-    NotificationModel notificationModel
+  /**
+   * Campaign push using the poster-beside-text layout: data.source == "chaishots" and
+   * data.layout == "horizontal". Uses the same RemoteViews as Continue Watching, but with an
+   * optional CTA (data.ctaLabel) and an optional status line (data.statusText).
+   *
+   * Never applies to Continue Watching: that layout is still chosen only by its channel
+   * (continue_watching_channel) and is checked first, so local notifications are unaffected.
+   */
+  private static boolean isHorizontalCampaign(NotificationModel model) {
+    if (isContinueWatching(model)) {
+      return false;
+    }
+    Bundle data = model.getData();
+    return data != null
+      && "chaishots".equals(data.getString("source"))
+      && "horizontal".equals(data.getString("layout"));
+  }
+
+  private static final int POSTER_COLLAPSED_DP_W = 36;
+  private static final int POSTER_COLLAPSED_DP_H = 48;
+  private static final int POSTER_EXPANDED_DP_W = 112;
+  private static final int POSTER_EXPANDED_DP_H = 150;
+
+  /** Center-crops {@code source} to the view's aspect ratio, scales it to the view size and rounds the corners. */
+  private static Bitmap scaledRoundedPoster(
+    Bitmap source, float density, int widthDp, int heightDp, int radiusDp) {
+    float scale = Math.min(density, 3f);
+    int width = Math.max(1, Math.round(widthDp * scale));
+    int height = Math.max(1, Math.round(heightDp * scale));
+
+    float targetRatio = (float) width / height;
+    int cropWidth = source.getWidth();
+    int cropHeight = source.getHeight();
+    if ((float) cropWidth / cropHeight > targetRatio) {
+      cropWidth = Math.round(cropHeight * targetRatio);
+    } else {
+      cropHeight = Math.round(cropWidth / targetRatio);
+    }
+    int left = (source.getWidth() - cropWidth) / 2;
+    int top = (source.getHeight() - cropHeight) / 2;
+
+    try {
+      Bitmap output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+      Canvas canvas = new Canvas(output);
+      Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+      RectF bounds = new RectF(0, 0, width, height);
+      float radius = radiusDp * scale;
+
+      canvas.drawRoundRect(bounds, radius, radius, paint);
+      paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+      canvas.drawBitmap(
+        source, new Rect(left, top, left + cropWidth, top + cropHeight), bounds, paint);
+      return output;
+    } catch (RuntimeException e) {
+      // e.g. a hardware bitmap can't be drawn on a software canvas: use the original.
+      Logger.e(TAG, "Failed to scale notification poster", e);
+      return source;
+    }
+  }
+
+  private static boolean isEmpty(String value) {
+    return value == null || value.trim().isEmpty();
+  }
+
+  private static PendingIntent createPosterLayoutActionPendingIntent(
+    NotificationModel notificationModel,
+    String actionId
   ) {
     Bundle pressAction = new Bundle();
-    pressAction.putString("id", "continue_watching");
+    pressAction.putString("id", actionId);
     pressAction.putString("launchActivity", "default");
 
     int targetSdkVersion =
@@ -217,6 +289,27 @@ class NotificationManager {
     NotificationCompat.Builder builder,
     NotificationModel model
   ) {
+    applyPosterRemoteView(builder, model, false);
+  }
+
+  private static void applyHorizontalCampaignRemoteView(
+    NotificationCompat.Builder builder,
+    NotificationModel model
+  ) {
+    applyPosterRemoteView(builder, model, true);
+  }
+
+  /**
+   * Poster-beside-text RemoteViews shared by Continue Watching and horizontal campaign pushes.
+   * Continue Watching keeps its defaults ("Currently Streaming", "Continue Watching" button).
+   * Campaign mode: status line only if data.statusText is set; button(s) only if data.ctaLabel
+   * is set.
+   */
+  private static void applyPosterRemoteView(
+    NotificationCompat.Builder builder,
+    NotificationModel model,
+    boolean campaign
+  ) {
 
     Context context = getApplicationContext();
 
@@ -256,11 +349,21 @@ class NotificationManager {
         e);
     }
 
-    if (bitmap == null) {
-      return;
+    if (bitmap != null) {
+      // Full-size posters (often 1000px+) are copied into the notification twice (collapsed and
+      // expanded) and can make it fail to post; scale to the view size and round the corners
+      // here, because RemoteViews can't clip an ImageView to its rounded background.
+      float density = context.getResources().getDisplayMetrics().density;
+      collapsed.setImageViewBitmap(
+        R.id.poster, scaledRoundedPoster(bitmap, density, POSTER_COLLAPSED_DP_W, POSTER_COLLAPSED_DP_H, 6));
+      expanded.setImageViewBitmap(
+        R.id.poster, scaledRoundedPoster(bitmap, density, POSTER_EXPANDED_DP_W, POSTER_EXPANDED_DP_H, 8));
+    } else {
+      // Keep the custom layout (and its button) without the poster instead of falling back to a
+      // plain notification that has neither image nor action.
+      collapsed.setViewVisibility(R.id.poster, View.GONE);
+      expanded.setViewVisibility(R.id.poster, View.GONE);
     }
-
-    collapsed.setImageViewBitmap(R.id.poster, bitmap);
 
     collapsed.setTextViewText(
       R.id.title,
@@ -277,7 +380,6 @@ class NotificationManager {
       episode
     );
 
-    expanded.setImageViewBitmap(R.id.poster, bitmap);
     expanded.setTextViewText(
       R.id.title,
       model.getTitle()
@@ -288,35 +390,46 @@ class NotificationManager {
       episode
     );
 
-    expanded.setTextViewText(
-      R.id.status,
-      "Currently Streaming"
-    );
-
-    String continueLabel = data.getString("continueLabel");
-    if (continueLabel == null && model.getSubTitle() != null) {
-      continueLabel = model.getSubTitle();
+    // Continue Watching: localized status from JS (data.statusText), then the subtitle.
+    String statusText = data.getString("statusText");
+    if (!campaign && isEmpty(statusText)) {
+      statusText = isEmpty(model.getSubTitle()) ? "Currently Streaming" : model.getSubTitle();
     }
-    if (continueLabel == null) {
-      continueLabel = "Continue Watching";
+    if (isEmpty(statusText)) {
+      expanded.setViewVisibility(R.id.status, View.GONE);
+    } else {
+      expanded.setViewVisibility(R.id.status, View.VISIBLE);
+      expanded.setTextViewText(R.id.status, statusText);
     }
-    expanded.setTextViewText(
-      R.id.continue_button_text,
-      continueLabel);
 
-    collapsed.setOnClickPendingIntent(
-      R.id.play_button,
-      createContinueWatchingActionPendingIntent(model));
-    collapsed.setOnClickPendingIntent(
-      R.id.poster,
-      createContinueWatchingActionPendingIntent(model));
+    String continueLabel;
+    if (campaign) {
+      continueLabel = data.getString("ctaLabel");
+    } else {
+      // (Not the subtitle: that's the status line, e.g. "Currently Streaming".)
+      continueLabel = data.getString("continueLabel");
+      if (isEmpty(continueLabel)) {
+        continueLabel = "Continue Watching";
+      }
+    }
 
-    expanded.setOnClickPendingIntent(
-      R.id.continue_button,
-      createContinueWatchingActionPendingIntent(model));
-    expanded.setOnClickPendingIntent(
-      R.id.poster,
-      createContinueWatchingActionPendingIntent(model));
+    String actionId = campaign ? "cta" : "continue_watching";
+    PendingIntent actionIntent = createPosterLayoutActionPendingIntent(model, actionId);
+
+    if (campaign && isEmpty(continueLabel)) {
+      // No CTA: hide both buttons; tapping the notification still opens it (content intent).
+      collapsed.setViewVisibility(R.id.play_button, View.GONE);
+      expanded.setViewVisibility(R.id.continue_button, View.GONE);
+    } else {
+      collapsed.setViewVisibility(R.id.play_button, View.VISIBLE);
+      expanded.setViewVisibility(R.id.continue_button, View.VISIBLE);
+      expanded.setTextViewText(R.id.continue_button_text, continueLabel);
+      collapsed.setOnClickPendingIntent(R.id.play_button, actionIntent);
+      expanded.setOnClickPendingIntent(R.id.continue_button, actionIntent);
+    }
+
+    collapsed.setOnClickPendingIntent(R.id.poster, actionIntent);
+    expanded.setOnClickPendingIntent(R.id.poster, actionIntent);
 
     builder.setCustomContentView(collapsed);
     builder.setCustomBigContentView(expanded);
@@ -760,11 +873,11 @@ class NotificationManager {
           () -> {
             NotificationCompat.Builder builder = taskResult;
 
-            if (!isContinueWatching(notificationModel)) {
-              return builder;
+            if (isContinueWatching(notificationModel)) {
+              applyContinueWatchingRemoteView(builder, notificationModel);
+            } else if (isHorizontalCampaign(notificationModel)) {
+              applyHorizontalCampaignRemoteView(builder, notificationModel);
             }
-
-            applyContinueWatchingRemoteView(builder, notificationModel);
             return builder;
           });
 

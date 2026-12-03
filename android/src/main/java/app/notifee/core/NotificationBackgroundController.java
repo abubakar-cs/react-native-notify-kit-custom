@@ -81,15 +81,8 @@ public final class NotificationBackgroundController
 
     Logger.d(TAG, "Task removed");
 
-    if (!NotificationRuntimeState.isPlaybackActive()) {
-      return;
-    }
-
-    NotificationModel model = NotificationRuntimeState.getNotification();
-
-    if (model == null) {
-      return;
-    }
+    // Previously a no-op (it checked a playback flag nothing ever set).
+    NotificationLifecycleManager.getInstance().onTaskRemoved();
   }
 
   private void evaluateBackgroundState() {
@@ -160,7 +153,12 @@ public final class NotificationBackgroundController
     }
   }
 
-  public synchronized void triggerNotificationIfPossible() {
+  /** Minimum watched seconds and maximum watched ratio for a reminder (as in JS). */
+  private static final double MIN_PROGRESS_SEC = 5;
+  private static final double MAX_PROGRESS_RATIO = 0.95;
+
+  /** @return true if the Continue Watching notification was posted. */
+  public synchronized boolean triggerNotificationIfPossible() {
 
     NotificationModel model =
       NotificationStateManager
@@ -169,10 +167,57 @@ public final class NotificationBackgroundController
 
     if (model == null) {
       Logger.d(TAG, "No notification available");
-      return;
+      return false;
+    }
+
+    if (!shouldRemind(model.getData())) {
+      return false;
     }
 
     displayNotification(model);
+    return true;
+  }
+
+  /**
+   * data.playing ("false" when the user paused), data.currentPosition and data.duration
+   * (seconds) come from JS NotificationManager.setContinueWatchingReminder.
+   */
+  private static boolean shouldRemind(Bundle data) {
+    if (data == null) {
+      return true;
+    }
+
+    if ("false".equals(data.getString("playing"))) {
+      Logger.d(TAG, "Skip reminder: playback paused");
+      return false;
+    }
+
+    double position = parseSeconds(data.getString("currentPosition"));
+    double duration = parseSeconds(data.getString("duration"));
+
+    if (position < MIN_PROGRESS_SEC) {
+      Logger.d(TAG, "Skip reminder: watched less than " + MIN_PROGRESS_SEC + "s");
+      return false;
+    }
+
+    if (duration > 0 && position / duration >= MAX_PROGRESS_RATIO) {
+      Logger.d(TAG, "Skip reminder: episode almost finished");
+      return false;
+    }
+
+    return true;
+  }
+
+  private static double parseSeconds(String value) {
+    if (value == null) {
+      return 0;
+    }
+    try {
+      double parsed = Double.parseDouble(value.trim());
+      return Double.isNaN(parsed) ? 0 : parsed;
+    } catch (NumberFormatException e) {
+      return 0;
+    }
   }
 
   private void cancelPendingNotification() {
