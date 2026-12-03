@@ -41,6 +41,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Trace;
 import android.service.notification.StatusBarNotification;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -331,10 +332,10 @@ class NotificationManager {
     Bitmap bitmap = null;
 
     try {
-      bitmap =
-        ResourceUtils.getImageBitmapFromUrl(
-          Objects.requireNonNull(posterUrl)
-        ).get(10, TimeUnit.SECONDS);
+      if (!isEmpty(posterUrl)) {
+        bitmap =
+          ResourceUtils.getImageBitmapFromUrl(posterUrl).get(10, TimeUnit.SECONDS);
+      }
     } catch (TimeoutException e) {
       Logger.e(
         TAG,
@@ -361,8 +362,16 @@ class NotificationManager {
     } else {
       // Keep the custom layout (and its button) without the poster instead of falling back to a
       // plain notification that has neither image nor action.
+      // Also used on purpose by text-only campaign pushes with a CTA.
       collapsed.setViewVisibility(R.id.poster, View.GONE);
       expanded.setViewVisibility(R.id.poster, View.GONE);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Drop the gap that separated the text from the poster.
+        collapsed.setViewLayoutMargin(
+          R.id.text_container, RemoteViews.MARGIN_START, 0, TypedValue.COMPLEX_UNIT_DIP);
+        expanded.setViewLayoutMargin(
+          R.id.content, RemoteViews.MARGIN_START, 0, TypedValue.COMPLEX_UNIT_DIP);
+      }
     }
 
     collapsed.setTextViewText(
