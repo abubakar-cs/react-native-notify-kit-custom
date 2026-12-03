@@ -574,6 +574,7 @@ public class Notifee {
   @KeepForSdk
   public void updatePlaybackState(Bundle bundle) {
     NotificationStateManager.getInstance().updatePlaybackState(bundle);
+    NotificationLifecycleManager.getInstance().onPlaybackStateUpdated();
   }
 
   @KeepForSdk

@@ -30,6 +30,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -161,6 +167,48 @@ class NotificationManager {
     return data != null
       && "chaishots".equals(data.getString("source"))
       && "horizontal".equals(data.getString("layout"));
+  }
+
+  private static final int POSTER_COLLAPSED_DP_W = 36;
+  private static final int POSTER_COLLAPSED_DP_H = 48;
+  private static final int POSTER_EXPANDED_DP_W = 112;
+  private static final int POSTER_EXPANDED_DP_H = 150;
+
+  /** Center-crops {@code source} to the view's aspect ratio, scales it to the view size and rounds the corners. */
+  private static Bitmap scaledRoundedPoster(
+    Bitmap source, float density, int widthDp, int heightDp, int radiusDp) {
+    float scale = Math.min(density, 3f);
+    int width = Math.max(1, Math.round(widthDp * scale));
+    int height = Math.max(1, Math.round(heightDp * scale));
+
+    float targetRatio = (float) width / height;
+    int cropWidth = source.getWidth();
+    int cropHeight = source.getHeight();
+    if ((float) cropWidth / cropHeight > targetRatio) {
+      cropWidth = Math.round(cropHeight * targetRatio);
+    } else {
+      cropHeight = Math.round(cropWidth / targetRatio);
+    }
+    int left = (source.getWidth() - cropWidth) / 2;
+    int top = (source.getHeight() - cropHeight) / 2;
+
+    try {
+      Bitmap output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+      Canvas canvas = new Canvas(output);
+      Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+      RectF bounds = new RectF(0, 0, width, height);
+      float radius = radiusDp * scale;
+
+      canvas.drawRoundRect(bounds, radius, radius, paint);
+      paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+      canvas.drawBitmap(
+        source, new Rect(left, top, left + cropWidth, top + cropHeight), bounds, paint);
+      return output;
+    } catch (RuntimeException e) {
+      // e.g. a hardware bitmap can't be drawn on a software canvas: use the original.
+      Logger.e(TAG, "Failed to scale notification poster", e);
+      return source;
+    }
   }
 
   private static boolean isEmpty(String value) {
@@ -301,11 +349,21 @@ class NotificationManager {
         e);
     }
 
-    if (bitmap == null) {
-      return;
+    if (bitmap != null) {
+      // Full-size posters (often 1000px+) are copied into the notification twice (collapsed and
+      // expanded) and can make it fail to post; scale to the view size and round the corners
+      // here, because RemoteViews can't clip an ImageView to its rounded background.
+      float density = context.getResources().getDisplayMetrics().density;
+      collapsed.setImageViewBitmap(
+        R.id.poster, scaledRoundedPoster(bitmap, density, POSTER_COLLAPSED_DP_W, POSTER_COLLAPSED_DP_H, 6));
+      expanded.setImageViewBitmap(
+        R.id.poster, scaledRoundedPoster(bitmap, density, POSTER_EXPANDED_DP_W, POSTER_EXPANDED_DP_H, 8));
+    } else {
+      // Keep the custom layout (and its button) without the poster instead of falling back to a
+      // plain notification that has neither image nor action.
+      collapsed.setViewVisibility(R.id.poster, View.GONE);
+      expanded.setViewVisibility(R.id.poster, View.GONE);
     }
-
-    collapsed.setImageViewBitmap(R.id.poster, bitmap);
 
     collapsed.setTextViewText(
       R.id.title,
@@ -322,7 +380,6 @@ class NotificationManager {
       episode
     );
 
-    expanded.setImageViewBitmap(R.id.poster, bitmap);
     expanded.setTextViewText(
       R.id.title,
       model.getTitle()
@@ -333,7 +390,11 @@ class NotificationManager {
       episode
     );
 
-    String statusText = campaign ? data.getString("statusText") : "Currently Streaming";
+    // Continue Watching: localized status from JS (data.statusText), then the subtitle.
+    String statusText = data.getString("statusText");
+    if (!campaign && isEmpty(statusText)) {
+      statusText = isEmpty(model.getSubTitle()) ? "Currently Streaming" : model.getSubTitle();
+    }
     if (isEmpty(statusText)) {
       expanded.setViewVisibility(R.id.status, View.GONE);
     } else {
@@ -345,11 +406,9 @@ class NotificationManager {
     if (campaign) {
       continueLabel = data.getString("ctaLabel");
     } else {
+      // (Not the subtitle: that's the status line, e.g. "Currently Streaming".)
       continueLabel = data.getString("continueLabel");
-      if (continueLabel == null && model.getSubTitle() != null) {
-        continueLabel = model.getSubTitle();
-      }
-      if (continueLabel == null) {
+      if (isEmpty(continueLabel)) {
         continueLabel = "Continue Watching";
       }
     }

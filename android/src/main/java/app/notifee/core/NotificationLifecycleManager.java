@@ -2,6 +2,8 @@ package app.notifee.core;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
@@ -36,6 +38,14 @@ public final class NotificationLifecycleManager
     private boolean taskRemovedServiceStarted = false;
     private long backgroundNotificationDelay = 2500;
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable showReminderRunnable = this::onBackgroundDelayElapsed;
+    private boolean reminderPending = false;
+    /** Reminder already shown during this background session (avoid re-alerting on task removal). */
+    private boolean reminderShown = false;
+    /** State loaded from disk at process start, i.e. from an earlier session. */
+    private boolean stateRestoredFromDisk = false;
+
     private NotificationLifecycleManager() {}
 
     public static synchronized NotificationLifecycleManager getInstance() {
@@ -63,6 +73,9 @@ public final class NotificationLifecycleManager
             NotificationStateManager
                 .getInstance()
                 .updateState(saved);
+            // From an earlier launch: never shown (the user may not be watching anything now).
+            // Fresh state from JS (onPlaybackStateUpdated) replaces it.
+            stateRestoredFromDisk = true;
         }
 
         initialized = true;
@@ -109,6 +122,7 @@ public final class NotificationLifecycleManager
         Logger.d(TAG, "App moved to foreground");
 
         appInForeground = true;
+        reminderShown = false;
 
         evaluate();
     }
@@ -121,6 +135,19 @@ public final class NotificationLifecycleManager
         appInForeground = false;
         
         evaluate();
+    }
+
+    /** JS sent or cleared the Continue Watching state in this process. */
+    public synchronized void onPlaybackStateUpdated() {
+        stateRestoredFromDisk = false;
+    }
+
+    private boolean showReminder() {
+        if (stateRestoredFromDisk) {
+            Logger.d(TAG, "Skip reminder: state is from an earlier launch");
+            return false;
+        }
+        return NotificationBackgroundController.getInstance().triggerNotificationIfPossible();
     }
 
     public synchronized void setBackgroundNotificationDelay(long delay) {
@@ -146,18 +173,58 @@ public final class NotificationLifecycleManager
         "evaluate() foreground=" + appInForeground +
           " pip=" + pipEnabled);
 
-      if (appInForeground) {
+      if (appInForeground || pipEnabled) {
+        if (pipEnabled) {
+          Logger.d(TAG, "Waiting because PiP is active");
+        }
+        cancelPendingReminder();
         return;
       }
 
-      if (pipEnabled) {
-        Logger.d(TAG, "Waiting because PiP is active");
+      if (reminderPending || reminderShown) {
         return;
       }
 
-      NotificationBackgroundController
-        .getInstance()
-        .triggerNotificationIfPossible();
+      reminderPending = true;
+      mainHandler.postDelayed(showReminderRunnable, backgroundNotificationDelay);
+      Logger.d(TAG, "Reminder scheduled in " + backgroundNotificationDelay + "ms");
+    }
+
+    private synchronized void onBackgroundDelayElapsed() {
+
+      reminderPending = false;
+
+      if (appInForeground || pipEnabled || reminderShown) {
+        return;
+      }
+
+      reminderShown = showReminder();
+    }
+
+    private void cancelPendingReminder() {
+
+      if (!reminderPending) {
+        return;
+      }
+
+      mainHandler.removeCallbacks(showReminderRunnable);
+      reminderPending = false;
+      Logger.d(TAG, "Pending reminder cancelled");
+    }
+
+    /**
+     * App swiped away from recents: the process is about to die, so the delayed reminder would
+     * never run. Show it now unless it was already shown in this background session.
+     */
+    public synchronized void onTaskRemoved() {
+
+      cancelPendingReminder();
+
+      if (reminderShown) {
+        return;
+      }
+
+      reminderShown = showReminder();
     }
 
     /**
