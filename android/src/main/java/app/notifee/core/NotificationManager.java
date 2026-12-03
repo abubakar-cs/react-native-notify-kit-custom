@@ -429,6 +429,20 @@ class NotificationManager {
       // No CTA: hide both buttons; tapping the notification still opens it (content intent).
       collapsed.setViewVisibility(R.id.play_button, View.GONE);
       expanded.setViewVisibility(R.id.continue_button, View.GONE);
+    } else if (campaign) {
+      // Campaign CTA (e.g. "Subscribe"): branded button with the label only, no play icon.
+      // The collapsed view's round button is just a play icon, so it's hidden; tapping the
+      // notification opens it, and the CTA button shows when expanded.
+      collapsed.setViewVisibility(R.id.play_button, View.GONE);
+      expanded.setViewVisibility(R.id.continue_button, View.VISIBLE);
+      expanded.setViewVisibility(R.id.continue_button_icon, View.GONE);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Center the label: drop the gap that separated it from the icon.
+        expanded.setViewLayoutMargin(
+          R.id.continue_button_text, RemoteViews.MARGIN_START, 0, TypedValue.COMPLEX_UNIT_DIP);
+      }
+      expanded.setTextViewText(R.id.continue_button_text, continueLabel);
+      expanded.setOnClickPendingIntent(R.id.continue_button, actionIntent);
     } else {
       collapsed.setViewVisibility(R.id.play_button, View.VISIBLE);
       expanded.setViewVisibility(R.id.continue_button, View.VISIBLE);
