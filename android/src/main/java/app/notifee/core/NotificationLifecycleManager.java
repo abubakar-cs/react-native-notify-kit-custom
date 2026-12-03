@@ -2,8 +2,6 @@ package app.notifee.core;
 
 import android.content.Context;
 import android.content.Intent;
-import android.os.Handler;
-import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
@@ -38,9 +36,6 @@ public final class NotificationLifecycleManager
     private boolean taskRemovedServiceStarted = false;
     private long backgroundNotificationDelay = 2500;
 
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final Runnable showReminderRunnable = this::onBackgroundDelayElapsed;
-    private boolean reminderPending = false;
     /** Reminder already shown during this background session (avoid re-alerting on task removal). */
     private boolean reminderShown = false;
     /** State loaded from disk at process start, i.e. from an earlier session. */
@@ -150,22 +145,19 @@ public final class NotificationLifecycleManager
         return NotificationBackgroundController.getInstance().triggerNotificationIfPossible();
     }
 
+    /**
+     * Kept for API compatibility. Not used: the reminder must be posted the moment the app leaves
+     * the foreground. Any delay lets JS clear the state first, or lets Android kill the process
+     * (app swiped from recents) before the notification is posted.
+     */
     public synchronized void setBackgroundNotificationDelay(long delay) {
         backgroundNotificationDelay = Math.max(delay, 500);
     }
+
     /**
-     * Evaluates lifecycle state and performs required actions.
-     *
-     * Current rules:
-     *
-     * Foreground
-     *      -> cancel delayed notification
-     *
-     * Background + PiP
-     *      -> wait
-     *
-     * Background + No PiP
-     *      -> schedule delayed notification
+     * Foreground          -> reset, so the next background shows the reminder again
+     * Background + PiP    -> wait (the video is still on screen)
+     * Background, no PiP  -> show the reminder now (once per background session)
      */
     private void evaluate() {
 
@@ -173,52 +165,27 @@ public final class NotificationLifecycleManager
         "evaluate() foreground=" + appInForeground +
           " pip=" + pipEnabled);
 
-      if (appInForeground || pipEnabled) {
-        if (pipEnabled) {
-          Logger.d(TAG, "Waiting because PiP is active");
-        }
-        cancelPendingReminder();
+      if (appInForeground) {
         return;
       }
 
-      if (reminderPending || reminderShown) {
+      if (pipEnabled) {
+        Logger.d(TAG, "Waiting because PiP is active");
         return;
       }
 
-      reminderPending = true;
-      mainHandler.postDelayed(showReminderRunnable, backgroundNotificationDelay);
-      Logger.d(TAG, "Reminder scheduled in " + backgroundNotificationDelay + "ms");
-    }
-
-    private synchronized void onBackgroundDelayElapsed() {
-
-      reminderPending = false;
-
-      if (appInForeground || pipEnabled || reminderShown) {
+      if (reminderShown) {
         return;
       }
 
       reminderShown = showReminder();
     }
 
-    private void cancelPendingReminder() {
-
-      if (!reminderPending) {
-        return;
-      }
-
-      mainHandler.removeCallbacks(showReminderRunnable);
-      reminderPending = false;
-      Logger.d(TAG, "Pending reminder cancelled");
-    }
-
     /**
-     * App swiped away from recents: the process is about to die, so the delayed reminder would
-     * never run. Show it now unless it was already shown in this background session.
+     * App swiped away from recents. Normally the reminder was already posted when the app went to
+     * the background; this covers the cases where it wasn't (e.g. PiP was active).
      */
     public synchronized void onTaskRemoved() {
-
-      cancelPendingReminder();
 
       if (reminderShown) {
         return;
